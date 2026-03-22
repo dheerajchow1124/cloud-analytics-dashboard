@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>CloudPulse — Sales Analytics Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #080c14;
+    --bg2: #0d1320;
+    --bg3: #111827;
+    --card: #0f1929;
+    --border: rgba(0,210,255,0.12);
+    --accent: #00d2ff;
+    --accent2: #ff6b35;
+    --accent3: #00ff9d;
+    --accent4: #c77dff;
+    --text: #e8f4fd;
+    --muted: #5a7a99;
+    --font-display: 'Syne', sans-serif;
+    --font-mono: 'JetBrains Mono', monospace;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-mono);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* GRID BACKGROUND */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,210,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,210,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* GLOW ORBS */
+  .orb {
+    position: fixed;
+    border-radius: 50%;
+    filter: blur(120px);
+    opacity: 0.12;
+    pointer-events: none;
+    z-index: 0;
+  }
+  .orb1 { width: 600px; height: 600px; background: var(--accent); top: -200px; left: -200px; }
+  .orb2 { width: 400px; height: 400px; background: var(--accent4); bottom: -100px; right: -100px; }
+  .orb3 { width: 300px; height: 300px; background: var(--accent2); top: 40%; left: 50%; }
+
+  /* LAYOUT */
+  .wrapper { position: relative; z-index: 1; max-width: 1440px; margin: 0 auto; padding: 0 24px 40px; }
+
+  /* HEADER */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 24px 0 32px;
+    border-bottom: 1px solid var(--border);
+    animation: fadeDown 0.6s ease both;
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .logo-icon {
+    width: 40px; height: 40px;
+    background: linear-gradient(135deg, var(--accent), var(--accent4));
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+  }
+
+  .logo-text {
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+  }
+
+  .logo-text span { color: var(--accent); }
+
+  .header-meta {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+  }
+
+  .live-badge {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--accent3);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+
+  .live-dot {
+    width: 7px; height: 7px;
+    background: var(--accent3);
+    border-radius: 50%;
+    animation: pulse 2s infinite;
+  }
+
+  .date-badge {
+    font-size: 11px;
+    color: var(--muted);
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    padding: 6px 14px;
+    border-radius: 20px;
+  }
+
+  /* NAV TABS */
+  .nav-tabs {
+    display: flex;
+    gap: 4px;
+    padding: 20px 0;
+    animation: fadeDown 0.6s 0.1s ease both;
+  }
+
+  .tab {
+    padding: 8px 20px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-family: var(--font-mono);
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: all 0.2s;
+    color: var(--muted);
+    background: transparent;
+  }
+
+  .tab.active {
+    background: rgba(0,210,255,0.1);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .tab:hover:not(.active) {
+    border-color: var(--border);
+    color: var(--text);
+  }
+
+  /* KPI CARDS */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+
+  .kpi-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 24px;
+    position: relative;
+    overflow: hidden;
+    transition: transform 0.2s, border-color 0.2s;
+    animation: fadeUp 0.5s ease both;
+  }
+
+  .kpi-card:hover {
+    transform: translateY(-3px);
+    border-color: rgba(0,210,255,0.3);
+  }
+
+  .kpi-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: var(--accent-color, var(--accent));
+  }
+
+  .kpi-card:nth-child(1) { --accent-color: var(--accent); animation-delay: 0.1s; }
+  .kpi-card:nth-child(2) { --accent-color: var(--accent2); animation-delay: 0.15s; }
+  .kpi-card:nth-child(3) { --accent-color: var(--accent3); animation-delay: 0.2s; }
+  .kpi-card:nth-child(4) { --accent-color: var(--accent4); animation-delay: 0.25s; }
+
+  .kpi-label {
+    font-size: 10px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 12px;
+  }
+
+  .kpi-value {
+    font-family: var(--font-display);
+    font-size: 32px;
+    font-weight: 800;
+    letter-spacing: -1px;
+    margin-bottom: 8px;
+    color: var(--text);
+  }
+
+  .kpi-change {
+    font-size: 11px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .kpi-change.up { color: var(--accent3); }
+  .kpi-change.down { color: var(--accent2); }
+
+  .kpi-icon {
+    position: absolute;
+    top: 20px; right: 20px;
+    font-size: 28px;
+    opacity: 0.2;
+  }
+
+  /* MAIN GRID */
+  .main-grid {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+
+  .bottom-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 16px;
+  }
+
+  /* CHART CARD */
+  .chart-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 24px;
+    animation: fadeUp 0.5s 0.3s ease both;
+  }
+
+  .chart-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 20px;
+  }
+
+  .chart-title {
+    font-family: var(--font-display);
+    font-size: 15px;
+    font-weight: 700;
+    margin-bottom: 4px;
+  }
+
+  .chart-subtitle {
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 0.5px;
+  }
+
+  .chart-badge {
+    font-size: 10px;
+    padding: 4px 10px;
+    border-radius: 20px;
+    background: rgba(0,210,255,0.1);
+    border: 1px solid rgba(0,210,255,0.2);
+    color: var(--accent);
+  }
+
+  canvas { max-width: 100%; }
+
+  /* REGION TABLE */
+  .region-list { margin-top: 8px; }
+
+  .region-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+  }
+
+  .region-row:last-child { border-bottom: none; }
+
+  .region-name {
+    font-size: 12px;
+    width: 70px;
+    color: var(--text);
+  }
+
+  .region-bar-wrap {
+    flex: 1;
+    height: 6px;
+    background: rgba(255,255,255,0.05);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+
+  .region-bar {
+    height: 100%;
+    border-radius: 3px;
+    transition: width 1.5s cubic-bezier(0.4,0,0.2,1);
+  }
+
+  .region-val {
+    font-size: 11px;
+    color: var(--accent);
+    width: 60px;
+    text-align: right;
+  }
+
+  /* PRODUCT TABLE */
+  .product-table { width: 100%; border-collapse: collapse; }
+
+  .product-table th {
+    font-size: 9px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--muted);
+    padding: 0 0 12px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .product-table td {
+    padding: 12px 0;
+    font-size: 12px;
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+    vertical-align: middle;
+  }
+
+  .product-table tr:last-child td { border-bottom: none; }
+
+  .rank-badge {
+    width: 22px; height: 22px;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    font-weight: 700;
+    background: rgba(0,210,255,0.1);
+    color: var(--accent);
+  }
+
+  .rank-badge.gold { background: rgba(255,200,0,0.15); color: #ffc800; }
+  .rank-badge.silver { background: rgba(180,180,180,0.15); color: #b4b4b4; }
+  .rank-badge.bronze { background: rgba(205,127,50,0.15); color: #cd7f32; }
+
+  .sparkline {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 20px;
+  }
+
+  .spark-bar {
+    width: 4px;
+    border-radius: 2px;
+    background: var(--accent);
+    opacity: 0.6;
+  }
+
+  /* CLOUD BADGES */
+  .cloud-split {
+    display: flex;
+    gap: 8px;
+    margin-top: 16px;
+  }
+
+  .cloud-pill {
+    flex: 1;
+    padding: 14px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    text-align: center;
+  }
+
+  .cloud-pill.azure { border-color: rgba(0,120,255,0.3); background: rgba(0,120,255,0.05); }
+  .cloud-pill.aws { border-color: rgba(255,153,0,0.3); background: rgba(255,153,0,0.05); }
+
+  .cloud-pill-name { font-size: 10px; color: var(--muted); margin-bottom: 6px; letter-spacing: 1px; text-transform: uppercase; }
+  .cloud-pill-val { font-family: var(--font-display); font-size: 20px; font-weight: 800; }
+  .cloud-pill.azure .cloud-pill-val { color: #4da3ff; }
+  .cloud-pill.aws .cloud-pill-val { color: #ff9900; }
+
+  /* FOOTER */
+  footer {
+    margin-top: 32px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 0.5px;
+    animation: fadeUp 0.5s 0.6s ease both;
+  }
+
+  /* ANIMATIONS */
+  @keyframes fadeDown {
+    from { opacity: 0; transform: translateY(-16px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.4; transform: scale(0.8); }
+  }
+  @keyframes countUp {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  /* SCROLLBAR */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  @media (max-width: 1100px) {
+    .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+    .main-grid { grid-template-columns: 1fr; }
+    .bottom-grid { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 640px) {
+    .kpi-grid { grid-template-columns: 1fr 1fr; }
+    .bottom-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div class="orb orb1"></div>
+<div class="orb orb2"></div>
+<div class="orb orb3"></div>
+
+<div class="wrapper">
+
+  <!-- HEADER -->
+  <header>
+    <div class="logo">
+      <div class="logo-icon">☁️</div>
+      <div>
+        <div class="logo-text">Cloud<span>Pulse</span></div>
+        <div style="font-size:10px;color:var(--muted);letter-spacing:1px">ANALYTICS DASHBOARD</div>
+      </div>
+    </div>
+    <div class="header-meta">
+      <div class="live-badge"><div class="live-dot"></div> LIVE DATA</div>
+      <div class="date-badge" id="dateDisplay"></div>
+      <div style="font-size:11px;color:var(--muted)">by <span style="color:var(--accent)">dheerajDC</span></div>
+    </div>
+  </header>
+
+  <!-- NAV -->
+  <div class="nav-tabs">
+    <div class="tab active">Overview</div>
+    <div class="tab">Cloud Revenue</div>
+    <div class="tab">SQL Analytics</div>
+    <div class="tab">Regions</div>
+    <div class="tab">Reports</div>
+  </div>
+
+  <!-- KPI CARDS -->
+  <div class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-icon">💰</div>
+      <div class="kpi-label">Total Revenue</div>
+      <div class="kpi-value" id="kpi1">$0</div>
+      <div class="kpi-change up">↑ 18.4% vs last quarter</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-icon">📦</div>
+      <div class="kpi-label">Total Orders</div>
+      <div class="kpi-value" id="kpi2">0</div>
+      <div class="kpi-change up">↑ 12.1% vs last quarter</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-icon">🌍</div>
+      <div class="kpi-label">Active Regions</div>
+      <div class="kpi-value" id="kpi3">0</div>
+      <div class="kpi-change up">↑ 2 new this month</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-icon">⚡</div>
+      <div class="kpi-label">Avg Deal Size</div>
+      <div class="kpi-value" id="kpi4">$0</div>
+      <div class="kpi-change down">↓ 3.2% vs last quarter</div>
+    </div>
+  </div>
+
+  <!-- MAIN CHARTS -->
+  <div class="main-grid">
+
+    <!-- REVENUE TREND -->
+    <div class="chart-card">
+      <div class="chart-header">
+        <div>
+          <div class="chart-title">Monthly Revenue Trend</div>
+          <div class="chart-subtitle">2023 – 2024 · Azure + AWS Combined</div>
+        </div>
+        <div class="chart-badge">FY 2024</div>
+      </div>
+      <canvas id="revenueChart" height="90"></canvas>
+    </div>
+
+    <!-- REGION BREAKDOWN -->
+    <div class="chart-card">
+      <div class="chart-header">
+        <div>
+          <div class="chart-title">Revenue by Region</div>
+          <div class="chart-subtitle">Normalized performance</div>
+        </div>
+      </div>
+      <div class="region-list" id="regionList"></div>
+      <div class="cloud-split">
+        <div class="cloud-pill azure">
+          <div class="cloud-pill-name">Azure</div>
+          <div class="cloud-pill-val">$1.24M</div>
+        </div>
+        <div class="cloud-pill aws">
+          <div class="cloud-pill-name">AWS</div>
+          <div class="cloud-pill-val">$0.98M</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOTTOM CHARTS -->
+  <div class="bottom-grid">
+
+    <!-- CATEGORY DONUT -->
+    <div class="chart-card" style="animation-delay:0.35s">
+      <div class="chart-header">
+        <div>
+          <div class="chart-title">By Category</div>
+          <div class="chart-subtitle">Revenue distribution</div>
+        </div>
+      </div>
+      <canvas id="donutChart" height="160"></canvas>
+    </div>
+
+    <!-- TOP PRODUCTS -->
+    <div class="chart-card" style="animation-delay:0.4s">
+      <div class="chart-header">
+        <div>
+          <div class="chart-title">Top Products</div>
+          <div class="chart-subtitle">By total revenue</div>
+        </div>
+      </div>
+      <table class="product-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Product</th>
+            <th>Revenue</th>
+            <th>Trend</th>
+          </tr>
+        </thead>
+        <tbody id="productTable"></tbody>
+      </table>
+    </div>
+
+    <!-- QUARTERLY BAR -->
+    <div class="chart-card" style="animation-delay:0.45s">
+      <div class="chart-header">
+        <div>
+          <div class="chart-title">Quarterly Performance</div>
+          <div class="chart-subtitle">Q1–Q4 2024</div>
+        </div>
+      </div>
+      <canvas id="quarterChart" height="160"></canvas>
+    </div>
+
+  </div>
+
+  <!-- FOOTER -->
+  <footer>
+    <div>CLOUDPULSE v2.4 · DATA ANALYTICS DASHBOARD · BUILT BY DHEERAJDC</div>
+    <div>AZURE · AWS · SQL · PYTHON · POWER BI</div>
+    <div id="footerTime"></div>
+  </footer>
+
+</div>
+
+<script>
+// ── DATA ──────────────────────────────────────────────────────
+const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+const revenueData2023 = [185000,210000,198000,225000,240000,218000,260000,275000,252000,290000,310000,335000];
+const revenueData2024 = [295000,318000,302000,345000,370000,355000,410000,425000,398000,450000,488000,520000];
+
+const regions = [
+  { name: 'NORTH',   val: 621430, color: '#00d2ff' },
+  { name: 'EAST',    val: 598210, color: '#c77dff' },
+  { name: 'SOUTH',   val: 541890, color: '#00ff9d' },
+  { name: 'WEST',    val: 489320, color: '#ff6b35' },
+  { name: 'CENTRAL', val: 410155, color: '#ffc800' },
+];
+
+const categories = {
+  labels: ['Cloud Compute','Analytics','Database','Storage','Streaming'],
+  values: [38, 28, 18, 10, 6],
+  colors: ['#00d2ff','#c77dff','#00ff9d','#ff6b35','#ffc800'],
+};
+
+const products = [
+  { name: 'SQL Server License',    rev: '$312K', sparks: [3,5,4,7,6,8,9] },
+  { name: 'Databricks Workspace',  rev: '$298K', sparks: [5,4,6,5,7,8,7] },
+  { name: 'AWS EC2 Bundle',        rev: '$279K', sparks: [4,6,5,8,6,7,8] },
+  { name: 'Azure VM License',      rev: '$251K', sparks: [6,5,7,6,8,7,9] },
+  { name: 'Kafka Cluster',         rev: '$198K', sparks: [3,4,5,4,6,5,7] },
+];
+
+const quarters = [420000, 515000, 610000, 720000];
+
+// ── DATE ──────────────────────────────────────────────────────
+const now = new Date();
+document.getElementById('dateDisplay').textContent =
+  now.toLocaleDateString('en-US', { weekday:'short', month:'short', day:'numeric', year:'numeric' });
+document.getElementById('footerTime').textContent =
+  now.toLocaleTimeString('en-US', { hour:'2-digit', minute:'2-digit' }) + ' IST';
+
+// ── KPI COUNTER ───────────────────────────────────────────────
+function animateCount(el, target, prefix='', suffix='', decimals=0) {
+  let start = 0, duration = 1800;
+  const step = timestamp => {
+    if (!start) start = timestamp;
+    const progress = Math.min((timestamp - start) / duration, 1);
+    const ease = 1 - Math.pow(1 - progress, 3);
+    const val = ease * target;
+    el.textContent = prefix + (decimals ? val.toFixed(decimals) : Math.floor(val).toLocaleString()) + suffix;
+    if (progress < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+animateCount(document.getElementById('kpi1'), 2220005, '$');
+animateCount(document.getElementById('kpi2'), 987);
+animateCount(document.getElementById('kpi3'), 5);
+animateCount(document.getElementById('kpi4'), 2250, '$');
+
+// ── CHART DEFAULTS ────────────────────────────────────────────
+Chart.defaults.color = '#5a7a99';
+Chart.defaults.font.family = "'JetBrains Mono', monospace";
+Chart.defaults.font.size = 10;
+
+// ── REVENUE LINE CHART ────────────────────────────────────────
+new Chart(document.getElementById('revenueChart'), {
+  type: 'line',
+  data: {
+    labels: months,
+    datasets: [
+      {
+        label: '2024',
+        data: revenueData2024,
+        borderColor: '#00d2ff',
+        backgroundColor: 'rgba(0,210,255,0.08)',
+        borderWidth: 2,
+        pointBackgroundColor: '#00d2ff',
+        pointRadius: 3,
+        pointHoverRadius: 6,
+        fill: true,
+        tension: 0.4,
+      },
+      {
+        label: '2023',
+        data: revenueData2023,
+        borderColor: '#c77dff',
+        backgroundColor: 'rgba(199,125,255,0.04)',
+        borderWidth: 1.5,
+        pointBackgroundColor: '#c77dff',
+        pointRadius: 2,
+        pointHoverRadius: 5,
+        fill: false,
+        tension: 0.4,
+        borderDash: [4,3],
+      }
+    ]
+  },
+  options: {
+    responsive: true,
+    interaction: { intersect: false, mode: 'index' },
+    plugins: {
+      legend: {
+        position: 'top',
+        align: 'end',
+        labels: { boxWidth: 24, padding: 16, usePointStyle: true, pointStyleWidth: 8 }
+      },
+      tooltip: {
+        backgroundColor: '#0f1929',
+        borderColor: 'rgba(0,210,255,0.3)',
+        borderWidth: 1,
+        padding: 12,
+        callbacks: {
+          label: ctx => ` $${(ctx.raw/1000).toFixed(0)}K`
+        }
+      }
+    },
+    scales: {
+      x: { grid: { color: 'rgba(255,255,255,0.03)' }, ticks: { color: '#5a7a99' } },
+      y: {
+        grid: { color: 'rgba(255,255,255,0.03)' },
+        ticks: {
+          color: '#5a7a99',
+          callback: v => '$' + (v/1000).toFixed(0) + 'K'
+        }
+      }
+    }
+  }
+});
+
+// ── REGION BARS ───────────────────────────────────────────────
+const maxRegion = Math.max(...regions.map(r => r.val));
+const regionList = document.getElementById('regionList');
+regions.forEach(r => {
+  const pct = (r.val / maxRegion * 100).toFixed(1);
+  regionList.innerHTML += `
+    <div class="region-row">
+      <div class="region-name">${r.name}</div>
+      <div class="region-bar-wrap">
+        <div class="region-bar" style="width:0%;background:${r.color}" data-width="${pct}%"></div>
+      </div>
+      <div class="region-val">$${(r.val/1000).toFixed(0)}K</div>
+    </div>`;
+});
+setTimeout(() => {
+  document.querySelectorAll('.region-bar').forEach(b => {
+    b.style.width = b.dataset.width;
+  });
+}, 300);
+
+// ── DONUT CHART ───────────────────────────────────────────────
+new Chart(document.getElementById('donutChart'), {
+  type: 'doughnut',
+  data: {
+    labels: categories.labels,
+    datasets: [{
+      data: categories.values,
+      backgroundColor: categories.colors.map(c => c + '99'),
+      borderColor: categories.colors,
+      borderWidth: 2,
+      hoverOffset: 8,
+    }]
+  },
+  options: {
+    cutout: '68%',
+    plugins: {
+      legend: {
+        position: 'bottom',
+        labels: { boxWidth: 10, padding: 12, usePointStyle: true }
+      },
+      tooltip: {
+        backgroundColor: '#0f1929',
+        borderColor: 'rgba(0,210,255,0.3)',
+        borderWidth: 1,
+        callbacks: { label: ctx => ` ${ctx.label}: ${ctx.raw}%` }
+      }
+    }
+  }
+});
+
+// ── PRODUCT TABLE ─────────────────────────────────────────────
+const rankClasses = ['gold','silver','bronze','',''];
+const tbody = document.getElementById('productTable');
+products.forEach((p, i) => {
+  const maxSpark = Math.max(...p.sparks);
+  const sparks = p.sparks.map(s =>
+    `<div class="spark-bar" style="height:${Math.round(s/maxSpark*18)+2}px"></div>`
+  ).join('');
+  tbody.innerHTML += `
+    <tr>
+      <td><span class="rank-badge ${rankClasses[i]}">${i+1}</span></td>
+      <td style="max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${p.name}</td>
+      <td style="color:var(--accent)">${p.rev}</td>
+      <td><div class="sparkline">${sparks}</div></td>
+    </tr>`;
+});
+
+// ── QUARTERLY BAR ─────────────────────────────────────────────
+new Chart(document.getElementById('quarterChart'), {
+  type: 'bar',
+  data: {
+    labels: ['Q1 2024','Q2 2024','Q3 2024','Q4 2024'],
+    datasets: [{
+      label: 'Revenue',
+      data: quarters,
+      backgroundColor: ['rgba(0,210,255,0.7)','rgba(199,125,255,0.7)','rgba(0,255,157,0.7)','rgba(255,107,53,0.7)'],
+      borderColor: ['#00d2ff','#c77dff','#00ff9d','#ff6b35'],
+      borderWidth: 1,
+      borderRadius: 6,
+    }]
+  },
+  options: {
+    responsive: true,
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        backgroundColor: '#0f1929',
+        borderColor: 'rgba(0,210,255,0.3)',
+        borderWidth: 1,
+        callbacks: { label: ctx => ` $${(ctx.raw/1000).toFixed(0)}K` }
+      }
+    },
+    scales: {
+      x: { grid: { display: false }, ticks: { color: '#5a7a99' } },
+      y: {
+        grid: { color: 'rgba(255,255,255,0.03)' },
+        ticks: { color: '#5a7a99', callback: v => '$'+(v/1000)+'K' }
+      }
+    }
+  }
+});
+
+// ── TAB CLICKS ────────────────────────────────────────────────
+document.querySelectorAll('.tab').forEach(t => {
+  t.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+    t.classList.add('active');
+  });
+});
+</script>
+</body>
+</html>
